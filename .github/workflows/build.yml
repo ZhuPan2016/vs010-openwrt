@@ -1,0 +1,199 @@
+name: Build VS010 OpenWrt
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (empty = vs010-YYYY.MM.DD-<run number>)"
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - 'patches/**'
+      - 'board/**'
+      - 'config/**'
+      - '.github/workflows/build.yml'
+
+concurrency:
+  group: build-vs010
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  # Pinned base tree (kuncy7/openwrt-nss-edma, branch c3po-tag-8021q):
+  # OpenWrt main + NSS offload for IPQ5018 + Ruijie RG-MA3063 (same SoC family).
+  UPSTREAM_REPO: kuncy7/openwrt-nss-edma
+  UPSTREAM_REF: 73f727d8e9da23abe92ff5817d6b6d308ec51434
+  DEVICE: unicom_vs010
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+
+    steps:
+      - name: Free disk space
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL || true
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          df -h / | tail -1
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            gettext git libncurses-dev libssl-dev python3-setuptools python3 rsync swig unzip \
+            zlib1g-dev file wget quilt time bzip2 libelf-dev xz-utils
+
+      - name: Checkout VS010 build repo
+        uses: actions/checkout@v4
+        with:
+          path: vs010
+
+      - name: Checkout OpenWrt base
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.UPSTREAM_REPO }}
+          ref: ${{ env.UPSTREAM_REF }}
+          path: openwrt
+          fetch-depth: 1
+
+      - name: Apply VS010 board support
+        run: |
+          set -euo pipefail
+          cd openwrt
+          git apply --verbose ../vs010/patches/0001-qualcommax-ipq50xx-add-unicom-vs010.patch
+          # board-2.bin files are stored base64-encoded in the build repo
+          for f in ${DEVICE}.ipq5018 ${DEVICE}.qcn6122; do
+            base64 -d ../vs010/board/board-${f}.b64 > package/firmware/ipq-wifi/files/board-${f}
+          done
+          ls -l package/firmware/ipq-wifi/files/board-${DEVICE}.*
+          cmp <(base64 -d ../vs010/board/board-${DEVICE}.ipq5018.b64) package/firmware/ipq-wifi/files/board-${DEVICE}.ipq5018
+
+      - name: Update and install feeds
+        run: |
+          set -euo pipefail
+          cd openwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Configure
+        run: |
+          set -euo pipefail
+          cd openwrt
+          cat .github/ci/ipq50xx/common.config ../vs010/config/vs010.config > .config
+          make defconfig
+          grep -E 'DEVICE_unicom_vs010|NSS_MEM_PROFILE_LOW|NSS_FIRMWARE_VERSION_12_2|PACKAGE_luci=|i18n-base-zh-cn|i18n-firewall-zh-cn|INITRAMFS' .config || true
+          grep -qx 'CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_unicom_vs010=y' .config || {
+            echo "::error::unicom_vs010 was not selected by defconfig"
+            exit 1
+          }
+          grep -qx 'CONFIG_PACKAGE_luci=y' .config || {
+            echo "::error::luci was not selected by defconfig"
+            exit 1
+          }
+          ./scripts/diffconfig.sh > ../vs010-config-resolved.txt
+
+      - name: Download sources
+        timeout-minutes: 90
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+          CURL_OPTIONS: --speed-limit 1000 --speed-time 60
+        run: |
+          set -euo pipefail
+          cd openwrt
+          ok=0
+          for attempt in 1 2 3; do
+            if timeout --kill-after=60 25m make download -j"$(nproc)"; then
+              ok=1
+              break
+            fi
+            echo "::warning::download attempt ${attempt} failed or timed out"
+            find dl -maxdepth 1 -name '*.dl' -printf '::warning::unfinished download: %f\n' || true
+            sleep 5
+          done
+          [ "$ok" = 1 ] || { echo "::error::could not download all sources"; exit 1; }
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd openwrt
+          if ! make -j"$(nproc)" 2>&1 | tee build.log; then
+            echo "::error::build failed, tail of log:"
+            tail -120 build.log
+            exit 1
+          fi
+          df -h / | tail -1
+
+      - name: Collect artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cd openwrt/bin/targets/qualcommax/ipq50xx
+          echo "=== built images ==="
+          ls -lh *unicom_vs010* 2>/dev/null || true
+          cp -v openwrt-qualcommax-ipq50xx-unicom_vs010-* ../../../dist/ 2>/dev/null || true
+          # per-device sha256sums, filtered to our board
+          grep -E 'unicom_vs010' sha256sums 2>/dev/null > ../../../dist/sha256sums.txt || true
+          cp -v ../../../../vs010-config-resolved.txt ../../../dist/ 2>/dev/null || true
+          cd ../../../dist
+          # must at least have the squashfs sysupgrade image
+          ls openwrt-qualcommax-ipq50xx-unicom_vs010-squashfs-sysupgrade.bin >/dev/null || {
+            echo "::error::sysupgrade image missing"
+            exit 1
+          }
+          # the stock rootfs slots are 0x2840000 = 42205184 bytes (40.25 MiB)
+          for f in openwrt-qualcommax-ipq50xx-unicom_vs010-squashfs-factory.ubi; do
+            [ -f "$f" ] || continue
+            sz=$(stat -c %s "$f")
+            echo "$f: $sz bytes (slot limit 42205184)"
+            if [ "$sz" -gt 42205184 ]; then
+              echo "::error::$f does not fit into the 40.25 MiB rootfs slot"
+              exit 1
+            fi
+          done
+          ls -lh
+
+      - name: Upload workflow artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vs010-openwrt-${{ github.run_number }}
+          path: |
+            dist/*
+            openwrt/build.log
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Publish GitHub release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-}"
+          if [ -z "$tag" ]; then
+            tag="vs010-$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}"
+          fi
+          notes="$(mktemp)"
+          cat > "$notes" <<EOF
+          Unicom VS010 (IPQ5018 + QCN6122/QCN6102 5G + QCA8337, 256 MB RAM, 128 MB SPI-NAND)
+          OpenWrt with NSS offload, built from ${UPSTREAM_REPO} @ ${UPSTREAM_REF} plus the
+          VS010 board patch in this repository.
+
+          - squashfs-sysupgrade.bin: sysupgrade from an installed OpenWrt (or from the initramfs)
+          - factory.ubi: full UBI image for the stock firmware slot (see README)
+          - initramfs-factory.ubi: RAM-only image, boots without touching the flash layout
+
+          Back up the stock flash first (0:ART at least!) — see README.
+          EOF
+          gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "VS010 OpenWrt ${tag}" --notes-file "$notes" --latest

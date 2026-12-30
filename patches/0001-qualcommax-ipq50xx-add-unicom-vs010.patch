@@ -1,0 +1,549 @@
+diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
+index 2196f7f..ad87f8d 100644
+--- a/package/firmware/ipq-wifi/Makefile
++++ b/package/firmware/ipq-wifi/Makefile
+@@ -123,6 +123,7 @@ ALLWIFIBOARDS:= \
+ 	tplink_archer-c59-v1 \
+ 	tplink_archer-c6-v2 \
+ 	tplink_archer-c60-v1 \
++	unicom_vs010 \
+ 	tplink_archer-c60-v2 \
+ 	tplink_archer-c60-v3 \
+ 	tplink_deco-m5 \
+@@ -363,6 +364,7 @@ $(eval $(call generate-ipq-wifi-package,tplink_archer-ax58-v2,TP-Link Archer AX5
+ $(eval $(call generate-ipq-wifi-package,tplink_archer-c59-v1,TP-Link Archer C59 V1))
+ $(eval $(call generate-ipq-wifi-package,tplink_archer-c6-v2,TP-Link Archer C6 V2))
+ $(eval $(call generate-ipq-wifi-package,tplink_archer-c60-v1,TP-Link Archer C60 V1))
++$(eval $(call generate-ipq-wifi-package,unicom_vs010,Unicom VS010))
+ $(eval $(call generate-ipq-wifi-package,tplink_archer-c60-v2,TP-Link Archer C60 V2))
+ $(eval $(call generate-ipq-wifi-package,tplink_archer-c60-v3,TP-Link Archer C60 V3))
+ $(eval $(call generate-ipq-wifi-package,tplink_deco-m5,TP-Link Deco M5))
+diff --git a/target/linux/qualcommax/dts/ipq5018-vs010.dts b/target/linux/qualcommax/dts/ipq5018-vs010.dts
+new file mode 100644
+index 0000000..55773c9
+--- /dev/null
++++ b/target/linux/qualcommax/dts/ipq5018-vs010.dts
+@@ -0,0 +1,358 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++
++// Unicom VS010 (IPQ5018 + QCN6122/QCN6102 + QCA8337, 256 MB RAM, 128 MB SPI-NAND)
++//
++// Port mapping, taken from the stock firmware (/etc/config/network of the
++// original China Unicom image):
++//   WAN  = QCA8337 port 2 (PHY 1)
++//   LAN1 = QCA8337 port 3 (PHY 2)
++//   LAN2 = QCA8337 port 4 (PHY 3)
++//   LAN3 = IPQ5018 GE PHY (GMAC0, PHY 7), a fifth GMAC1 port is the SGMII
++//          trunk to QCA8337 port 6
++//
++// wlan calibration data: 0:ART @0x1000 (2.4 GHz, IPQ5018) and
++// @0x26800 (5 GHz, QCN6122), 0x20000 bytes each; board data comes from the
++// stock bdwlan.b10 / qcn6122/bdwlan.b60 files (see ipq-wifi-unicom_vs010).
++
++/dts-v1/;
++
++#include "ipq5018.dtsi"
++#include "ipq5018-ess.dtsi"
++#include "ipq5018-qcn6122.dtsi"
++#include "ipq5018-nss.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	model = "Unicom VS010";
++	compatible = "unicom,vs010", "qcom,ipq5018";
++
++	reserved-memory {
++		q6_region_qcn6122_1: q6-region-qcn6122-1@4d200000 {
++			reg = <0x0 0x4d200000 0x0 0xd00000>;
++			no-map;
++		};
++
++		m3_dump_qcn6122_1: m3-dump-qcn6122-1@4df00000 {
++			reg = <0x0 0x4df00000 0x0 0x100000>;
++			no-map;
++		};
++	};
++
++	aliases {
++		serial0 = &blsp1_uart1;
++		led-boot = &led_pwr;
++		led-failsafe = &led_mesh;
++		led-running = &led_pwr;
++		led-upgrade = &led_mesh;
++		label-mac-device = <&gmac1>;
++	};
++
++	chosen {
++		bootargs-append = " root=/dev/ubiblock0_1 swiotlb=1 coherent_pool=512K";
++		stdout-path = "serial0:115200n8";
++	};
++
++	keys {
++		compatible = "gpio-keys";
++		pinctrl-0 = <&button_pins>;
++		pinctrl-names = "default";
++
++		reset-button {
++			label = "reset";
++			gpios = <&tlmm 32 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_RESTART>;
++		};
++
++		wps-button {
++			label = "wps";
++			gpios = <&tlmm 34 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_WPS_BUTTON>;
++		};
++	};
++
++	leds {
++		compatible = "gpio-leds";
++		pinctrl-0 = <&led_pins>;
++		pinctrl-names = "default";
++
++		led_mesh: led-mesh {
++			gpios = <&tlmm 33 GPIO_ACTIVE_LOW>;
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_STATUS;
++		};
++
++		led_pwr: led-pwr {
++			gpios = <&tlmm 31 GPIO_ACTIVE_LOW>;
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_POWER;
++			default-state = "on";
++		};
++	};
++};
++
++&sleep_clk {
++	clock-frequency = <32000>;
++};
++
++&xo_board_clk {
++	clock-div = <4>;
++	clock-mult = <1>;
++};
++
++&blsp1_uart1 {
++	status = "okay";
++
++	pinctrl-0 = <&serial_0_pins>;
++	pinctrl-names = "default";
++};
++
++&crypto {
++	status = "okay";
++};
++
++&cryptobam {
++	status = "okay";
++};
++
++&prng {
++	status = "okay";
++};
++
++&qfprom {
++	status = "okay";
++};
++
++&qpic_bam {
++	status = "okay";
++};
++
++&qpic_nand {
++	pinctrl-0 = <&qpic_pins>;
++	pinctrl-names = "default";
++	status = "okay";
++
++	nand@0 {
++		compatible = "spi-nand";
++		reg = <0>;
++		nand-ecc-engine = <&qpic_nand>;
++		nand-bus-width = <8>;
++
++		partitions {
++			compatible = "qcom,smem-part";
++
++			partition-art {
++				label = "0:ART";
++				read-only;
++
++				nvmem-layout {
++					compatible = "fixed-layout";
++					#address-cells = <1>;
++					#size-cells = <1>;
++
++					/* d8:3d:cc:00:a1:3a - GMAC0 / GE PHY */
++					macaddr_gmac0: mac-address@0 {
++						reg = <0x0 0x6>;
++					};
++
++					/* d8:3d:cc:00:a1:39 - GMAC1 / DSA conduit */
++					macaddr_gmac1: mac-address@6 {
++						reg = <0x6 0x6>;
++					};
++				};
++			};
++		};
++	};
++};
++
++&gmac0 {
++	status = "okay";
++
++	label = "lan3";
++
++	nvmem-cells = <&macaddr_gmac0>;
++	nvmem-cell-names = "mac-address";
++};
++
++&gmac1 {
++	status = "okay";
++
++	nvmem-cells = <&macaddr_gmac1>;
++	nvmem-cell-names = "mac-address";
++	phy-mode = "sgmii";
++
++	fixed-link {
++		speed = <1000>;
++		full-duplex;
++	};
++};
++
++&mdio0 {
++	status = "okay";
++};
++
++&mdio1 {
++	status = "okay";
++
++	pinctrl-0 = <&mdio1_pins>;
++	pinctrl-names = "default";
++	reset-gpios = <&tlmm 26 GPIO_ACTIVE_LOW>;
++	reset-delay-us = <10000>;
++	reset-post-delay-us = <150000>;
++
++	qca8337_1: ethernet-phy@1 {
++		reg = <1>;
++	};
++
++	qca8337_2: ethernet-phy@2 {
++		reg = <2>;
++	};
++
++	qca8337_3: ethernet-phy@3 {
++		reg = <3>;
++	};
++
++	switch1: ethernet-switch@11 {
++		compatible = "qca,qca8337";
++		reg = <17>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@2 {
++				reg = <2>;
++				label = "wan";
++				phy-handle = <&qca8337_1>;
++			};
++
++			port@3 {
++				reg = <3>;
++				label = "lan1";
++				phy-handle = <&qca8337_2>;
++			};
++
++			port@4 {
++				reg = <4>;
++				label = "lan2";
++				phy-handle = <&qca8337_3>;
++			};
++
++			port@6 {
++				reg = <6>;
++				phy-mode = "sgmii";
++				ethernet = <&gmac1>;
++				qca,sgmii-enable-pll;
++
++				fixed-link {
++					speed = <1000>;
++					full-duplex;
++				};
++			};
++		};
++	};
++};
++
++&tlmm {
++	button_pins: button-state {
++		button-pins {
++			pins = "gpio32", "gpio34";
++			function = "gpio";
++			drive-strength = <8>;
++			bias-pull-up;
++		};
++	};
++
++	led_pins: led-state {
++		pins = "gpio31", "gpio33";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-disable;
++	};
++
++	mdio1_pins: mdio-state {
++		mdc-pins {
++			pins = "gpio36";
++			function = "mdc";
++			drive-strength = <8>;
++			bias-pull-up;
++		};
++
++		mdio-pins {
++			pins = "gpio37";
++			function = "mdio";
++			drive-strength = <8>;
++			bias-pull-up;
++		};
++	};
++
++	qpic_pins: qpic-state {
++		clock-pins {
++			pins = "gpio9";
++			function = "qspi_clk";
++			drive-strength = <8>;
++			bias-disable;
++		};
++
++		cs-pins {
++			pins = "gpio8";
++			function = "qspi_cs";
++			drive-strength = <8>;
++			bias-disable;
++		};
++
++		data-pins {
++			pins = "gpio4", "gpio5", "gpio6", "gpio7";
++			function = "qspi_data";
++			drive-strength = <8>;
++			bias-disable;
++		};
++	};
++
++	serial_0_pins: uart0-state {
++		pins = "gpio28", "gpio29";
++		function = "blsp0_uart1";
++		drive-strength = <8>;
++		bias-disable;
++	};
++};
++
++&q6v5_wcss {
++	status = "okay";
++};
++
++&wifi {
++	status = "okay";
++	ieee80211-freq-limit = <2400000 2483000>;
++
++	qcom,rproc = <&q6v5_wcss>;
++	qcom,ath11k-calibration-variant = "Unicom-VS010";
++	qcom,ath11k-fw-memory-mode = <2>;
++};
++
++&wifi1 {
++	status = "okay";
++
++	qcom,rproc = <&q6v5_wcss>;
++	qcom,ath11k-calibration-variant = "Unicom-VS010";
++	qcom,ath11k-fw-memory-mode = <2>;
++	ieee80211-freq-limit = <5150000 5850000>;
++
++	memory-region = <&q6_region_qcn6122_1>, <&q6_region_ipq5018>, <&m3_dump_qcn6122_1>;
++	memory-region-names = "q6-region", "m3-region", "m3-dump";
++};
++
++&nss_region {
++	reg = <0x0 0x40000000 0x0 0x800000>;
++};
++
++&uniphy0 {
++	status = "okay";
++
++	assigned-clocks = <&uniphy0 UNIPHY_CLK_REF>;
++	assigned-clock-rates = <UNIPHY_REFCLK_25MHZ>;
++};
+diff --git a/target/linux/qualcommax/image/ipq50xx.mk b/target/linux/qualcommax/image/ipq50xx.mk
+index e435e2c..1fc8fd2 100644
+--- a/target/linux/qualcommax/image/ipq50xx.mk
++++ b/target/linux/qualcommax/image/ipq50xx.mk
+@@ -296,6 +296,32 @@ define Device/ruijie_rg-ma3063
+ endef
+ TARGET_DEVICES += ruijie_rg-ma3063
+ 
++define Device/unicom_vs010
++	$(call Device/FitImageLzma)
++	$(call Device/UbiFit)
++	DEVICE_VENDOR := Unicom
++	DEVICE_MODEL := VS010
++	DEVICE_DTS_CONFIG := config@mp02.1
++	SOC := ipq5018
++	BLOCKSIZE := 128k
++	PAGESIZE := 2048
++	IMAGE_SIZE := 51200k
++	NAND_SIZE := 128m
++	DEVICE_PACKAGES := \
++		ath11k-firmware-ipq5018-qcn6122 \
++		ipq-wifi-unicom_vs010 \
++		luci \
++		luci-i18n-base-zh-cn \
++		luci-i18n-firewall-zh-cn
++ifneq ($(CONFIG_TARGET_ROOTFS_INITRAMFS),)
++ifeq ($(IB),)
++	ARTIFACTS := initramfs-factory.ubi
++	ARTIFACT/initramfs-factory.ubi := append-image-stage initramfs-uImage.itb | ubinize-kernel
++endif
++endif
++endef
++TARGET_DEVICES += unicom_vs010
++
+ define Device/xiaomi_cr8806
+ 	$(call Device/FitImage)
+ 	$(call Device/UbiFit)
+diff --git a/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network b/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network
+index 6cf8f0d..3e2e456 100644
+--- a/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network
++++ b/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network
+@@ -28,6 +28,9 @@ ipq50xx_setup_interfaces()
+ 	ruijie,rg-ma3063)
+ 		ucidef_set_interfaces_lan_wan "lan2 lan3 lan4" "wan"
+ 		;;
++	unicom,vs010)
++		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3" "wan"
++		;;
+ 	glinet,gl-x2000)
+ 		ucidef_set_interfaces_lan_wan "lan" "wan"
+ 		;;
+diff --git a/target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata b/target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
+index 5d32ecb..2460519 100644
+--- a/target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
++++ b/target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
+@@ -59,6 +59,14 @@ case "$FIRMWARE" in
+ 		ath11k_patch_mac $wlan_mac 0
+ 		ath11k_set_macflag
+ 		;;
++	unicom,vs010)
++		# 0:ART @0x1000, MAC at ART+0x6 is the GMAC1 base; radios are +4/+5
++		caldata_extract "0:ART" 0x1000 0x20000
++		caldata_patch_data "0000" 0x45c 0xa
++		wlan_mac=$(macaddr_add $(mtd_get_mac_binary 0:ART 6) 4)
++		ath11k_patch_mac $wlan_mac 0
++		ath11k_set_macflag
++		;;
+ 	glinet,gl-x2000)
+ 		caldata_extract "0:art" 0x1000 0x20000
+ 		ath11k_patch_mac $(macaddr_add $(mtd_get_mac_binary "0:art" 0x6) 2) 0
+@@ -217,6 +225,15 @@ case "$FIRMWARE" in
+ 		ath11k_remove_regdomain
+ 		ath11k_set_macflag
+ 		;;
++	unicom,vs010)
++		# QCN6122 (5 GHz) at 0:ART @0x26800
++		caldata_extract "0:ART" 0x26800 0x20000
++		caldata_patch_data "0000" 0x45c 0xa
++		wlan_mac=$(macaddr_add $(mtd_get_mac_binary 0:ART 6) 5)
++		ath11k_patch_mac $wlan_mac 0
++		ath11k_remove_regdomain
++		ath11k_set_macflag
++		;;
+ 	linksys,mr2000|\
+ 	linksys,mx2000)
+ 		caldata_extract "0:art" 0x26800 0x20000
+diff --git a/target/linux/qualcommax/ipq50xx/base-files/etc/uci-defaults/99-vs010-wifi b/target/linux/qualcommax/ipq50xx/base-files/etc/uci-defaults/99-vs010-wifi
+new file mode 100644
+index 0000000..91c3d40
+--- /dev/null
++++ b/target/linux/qualcommax/ipq50xx/base-files/etc/uci-defaults/99-vs010-wifi
+@@ -0,0 +1,38 @@
++#!/bin/sh
++# Unicom VS010 first-boot defaults: enable both radios with a known
++# SSID/key so Wi-Fi works right after flashing (change them in LuCI).
++# The LAN gets 192.168.2.1 (the stock firmware uses 192.168.2.x too).
++
++[ -f /etc/config/system ] && {
++	uci set system.@system[0].hostname='VS010'
++	uci set system.@system[0].timezone='CST-8'
++	uci set system.@system[0].zonename='Asia/Shanghai'
++	uci commit system
++}
++
++[ -f /etc/config/network ] && {
++	uci set network.lan.ipaddr='192.168.2.1'
++	uci commit network
++}
++
++[ -f /etc/config/wireless ] && {
++	for radio in radio0 radio1; do
++		uci -q get wireless.$radio >/dev/null || continue
++		uci set wireless.$radio.disabled='0'
++		uci set wireless.$radio.country='CN'
++	done
++	uci commit wireless
++	uci -q get wireless.default_radio0 >/dev/null && {
++		uci set wireless.default_radio0.ssid='VS010'
++		uci set wireless.default_radio0.encryption='psk2'
++		uci set wireless.default_radio0.key='vs010openwrt'
++	}
++	uci -q get wireless.default_radio1 >/dev/null && {
++		uci set wireless.default_radio1.ssid='VS010-5G'
++		uci set wireless.default_radio1.encryption='psk2'
++		uci set wireless.default_radio1.key='vs010openwrt'
++	}
++	uci commit wireless
++}
++
++exit 0
+diff --git a/target/linux/qualcommax/ipq50xx/base-files/lib/upgrade/platform.sh b/target/linux/qualcommax/ipq50xx/base-files/lib/upgrade/platform.sh
+index 9e063db..1ee3fee 100644
+--- a/target/linux/qualcommax/ipq50xx/base-files/lib/upgrade/platform.sh
++++ b/target/linux/qualcommax/ipq50xx/base-files/lib/upgrade/platform.sh
+@@ -410,6 +410,15 @@ platform_pre_upgrade() {
+ 	esac
+ }
+ 
++vs010_active_ubipart() {
++	local mtdnum name
++
++	mtdnum=$(cat /sys/class/ubi/ubi0/mtd_num 2>/dev/null)
++	[ -n "$mtdnum" ] || return 0
++	name=$(awk -F'"' -v n="mtd$mtdnum" 'index($1, n ":") == 1 { print $2 }' /proc/mtd)
++	echo "$name"
++}
++
+ platform_do_upgrade() {
+ 	case "$(board_name)" in
+ 	avm,fritzbox-4050)
+@@ -692,6 +701,14 @@ platform_do_upgrade() {
+ 		CI_UBIPART="rootfs"
+ 		nand_do_upgrade "$1"
+ 		;;
++	unicom,vs010)
++		# The stock bootipq loader picks the A/B slot from BOOTCONFIG
++		# (rootfs or rootfs_1); rewrite the UBI partition the running
++		# system was booted from, whatever it is called.
++		CI_UBIPART="$(vs010_active_ubipart)"
++		[ -n "$CI_UBIPART" ] || CI_UBIPART="rootfs"
++		nand_do_upgrade "$1"
++		;;
+ 	zte,t5400)
+ 		CI_UBIPART="rootfs"
+ 		nand_do_upgrade "$1"
