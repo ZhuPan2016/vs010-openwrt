@@ -492,7 +492,7 @@ index 6cf8f0d..11254b2 100644
  		ucidef_set_interfaces_lan_wan "lan" "wan"
  		;;
 diff --git a/target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata b/target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
-index 5d32ecb..78cff4d 100644
+index 5d32ecb..43c096a 100644
 --- a/target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
 +++ b/target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
 @@ -59,6 +59,14 @@ case "$FIRMWARE" in
@@ -510,13 +510,19 @@ index 5d32ecb..78cff4d 100644
  	glinet,gl-x2000)
  		caldata_extract "0:art" 0x1000 0x20000
  		ath11k_patch_mac $(macaddr_add $(mtd_get_mac_binary "0:art" 0x6) 2) 0
-@@ -217,6 +225,14 @@ case "$FIRMWARE" in
+@@ -217,6 +225,20 @@ case "$FIRMWARE" in
  		ath11k_remove_regdomain
  		ath11k_set_macflag
  		;;
 +	unicom,vs010)
-+		# QCN6122 (5 GHz) at 0:art @0x26800
++		# QCN6122 (5 GHz) at 0:art @0x26800. The stock ART block has
++		# ANTENNACHAIN_AXIS_Z = 0x03 at 0x45c; the WLAN.HK.2.7 QCN6122
++		# firmware asserts on it (phyrf_bdf.c: axis_value ==
++		# ANTENNACHAIN_AXIS_Z). Clear it like xiaomi,cr8816 does. The
++		# same field sits in the board-2 BDF (bdwlan.b60) and is cleared
++		# there in board/board-unicom_vs010.qcn6122.b64 as well.
 +		caldata_extract "0:art" 0x26800 0x20000
++		caldata_patch_data "0000" 0x45c 0xa
 +		wlan_mac=$(macaddr_add $(mtd_get_mac_binary 0:art 6) 5)
 +		ath11k_patch_mac $wlan_mac 0
 +		ath11k_remove_regdomain
@@ -527,10 +533,10 @@ index 5d32ecb..78cff4d 100644
  		caldata_extract "0:art" 0x26800 0x20000
 diff --git a/target/linux/qualcommax/ipq50xx/base-files/etc/uci-defaults/99-vs010-wifi b/target/linux/qualcommax/ipq50xx/base-files/etc/uci-defaults/99-vs010-wifi
 new file mode 100644
-index 0000000..91c3d40
+index 0000000..8790b87
 --- /dev/null
 +++ b/target/linux/qualcommax/ipq50xx/base-files/etc/uci-defaults/99-vs010-wifi
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,40 @@
 +#!/bin/sh
 +# Unicom VS010 first-boot defaults: enable both radios with a known
 +# SSID/key so Wi-Fi works right after flashing (change them in LuCI).
@@ -545,6 +551,8 @@ index 0000000..91c3d40
 +
 +[ -f /etc/config/network ] && {
 +	uci set network.lan.ipaddr='192.168.2.1'
++	# without an explicit netmask netifd configures the address as /32
++	uci set network.lan.netmask='255.255.255.0'
 +	uci commit network
 +}
 +
