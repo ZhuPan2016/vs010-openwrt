@@ -88,14 +88,23 @@ jobs:
           set -euo pipefail
           cd openwrt
           cat .github/ci/ipq50xx/common.config ../vs010/config/vs010.config > .config
+          cp .config ../vs010-config-requested.txt
           make defconfig
           grep -E 'DEVICE_unicom_vs010|NSS_MEM_PROFILE_LOW|NSS_FIRMWARE_VERSION_12_2|PACKAGE_luci=|i18n-base-zh-cn|i18n-firewall-zh-cn|INITRAMFS' .config || true
+          # every symbol we asked for must survive defconfig; list the dropped ones
+          dropped=0
+          while IFS= read -r req; do
+            grep -qxF "$req" .config || { echo "::error::defconfig dropped $req"; dropped=1; }
+          done < <(grep -E '^CONFIG_[A-Za-z0-9_-]+=' ../vs010-config-requested.txt | sort -u)
+          if [ "$dropped" != 0 ]; then
+            echo '--- targetinfo profiles matching vs010 ---'
+            grep -i 'Target-Profile: .*vs010' tmp/.targetinfo tmp/info/.targetinfo* 2>/dev/null || echo '(none: device not registered in target metadata)'
+            exit 1
+          fi
           grep -qx 'CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_unicom_vs010=y' .config || {
             echo "::error::unicom_vs010 was not selected by defconfig"
-            exit 1
-          }
-          grep -qx 'CONFIG_PACKAGE_luci=y' .config || {
-            echo "::error::luci was not selected by defconfig"
+            grep -i 'vs010' .config || true
+            grep -i 'Target-Profile: .*vs010' tmp/.targetinfo tmp/info/.targetinfo* 2>/dev/null || true
             exit 1
           }
           ./scripts/diffconfig.sh > ../vs010-config-resolved.txt
