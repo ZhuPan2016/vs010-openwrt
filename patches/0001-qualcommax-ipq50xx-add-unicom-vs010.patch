@@ -1,8 +1,26 @@
 diff --git a/package/firmware/ath11k-firmware/Makefile b/package/firmware/ath11k-firmware/Makefile
-index d8bbbc1..13e2550 100644
+index d8bbbc1..08325f1 100644
 --- a/package/firmware/ath11k-firmware/Makefile
 +++ b/package/firmware/ath11k-firmware/Makefile
-@@ -28,16 +28,18 @@ STRIP:=:
+@@ -10,12 +10,13 @@ include $(TOPDIR)/rules.mk
+ PKG_NAME:=ath11k-firmware
+ PKG_SOURCE_DATE:=2024-10-14
+ PKG_SOURCE_VERSION:=15f050122da5ef5bef2cc8c7c19dfb7f98060a49
+-PKG_MIRROR_HASH:=e7a89d1570f32552ade539376181494724b5eafb31d00451ff2dcf5a2922a0cb
++# VS010: no main source tarball. The CodeLinaro git tree only provides the
++# IPQ6018 package (not built here) and cloning it exceeded the CI download
++# budget on every attempt; everything the VS010 image uses comes from the
++# tarballs defined further down. PKG_VERSION still derives from the lines above.
++PKG_SOURCE:=
+ PKG_RELEASE:=2
+ 
+-PKG_SOURCE_PROTO:=git
+-PKG_SOURCE_URL:=https://git.codelinaro.org/clo/ath-firmware/ath11k-firmware.git
+-
+ PKG_LICENSE_FILES:=LICENSE.qca_firmware
+ 
+ PKG_MAINTAINER:=Robert Marko <robimarko@gmail.com>
+@@ -28,16 +29,18 @@ STRIP:=:
  ATH11K_LEGACY_FW_NAME:=ath11k-legacy-firmware
  ATH11K_LEGACY_FW_DATE:=2024-03-14
  ATH11K_LEGACY_FW_RELEASE:=795809c7
