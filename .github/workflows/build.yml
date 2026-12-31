@@ -109,6 +109,35 @@ jobs:
           }
           ./scripts/diffconfig.sh > ../vs010-config-resolved.txt
 
+      # quic/upstream-wifi-fw is a large git repo and the legacy firmware tarball
+      # was the only download that kept timing out (2 x 25 min wasted per run).
+      # The identical tarball is on the OpenWrt source mirror; seed dl/ with it so
+      # `make download` only hashes it instead of cloning the whole repo.
+      - name: Pre-fetch ath11k legacy firmware
+        run: |
+          set -euo pipefail
+          cd openwrt
+          mkdir -p dl
+          f='ath11k-legacy-firmware-2024-03-14~795809c7.tar.zst'
+          sha='b55bf7204543c7ba87876e84788239b0e47ad62434c5b0d1169526cde36a9daa'
+          if [ ! -f "dl/$f" ] || ! echo "$sha  dl/$f" | sha256sum -c - >/dev/null 2>&1; then
+            rm -f "dl/$f" "dl/$f.part"
+            ok=0
+            for attempt in 1 2 3 4; do
+              if curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 --speed-limit 20000 --speed-time 60 \
+                  -o "dl/$f.part" "https://sources.openwrt.org/$f"; then
+                ok=1
+                break
+              fi
+              echo "::warning::prefetch attempt ${attempt} failed"
+              sleep 5
+            done
+            [ "$ok" = 1 ] || { echo "::error::could not fetch $f from sources.openwrt.org"; exit 1; }
+            mv "dl/$f.part" "dl/$f"
+          fi
+          echo "$sha  dl/$f" | sha256sum -c -
+          ls -l "dl/$f"
+
       - name: Download sources
         timeout-minutes: 90
         env:
