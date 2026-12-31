@@ -175,15 +175,17 @@ jobs:
       - name: Collect artifacts
         run: |
           set -euo pipefail
-          mkdir -p dist
+          top="$PWD"
+          dist="$top/dist"
+          mkdir -p "$dist"
           cd openwrt/bin/targets/qualcommax/ipq50xx
           echo "=== built images ==="
           ls -lh *unicom_vs010* 2>/dev/null || true
-          cp -v openwrt-qualcommax-ipq50xx-unicom_vs010-* ../../../dist/ 2>/dev/null || true
-          # per-device sha256sums, filtered to our board
-          grep -E 'unicom_vs010' sha256sums 2>/dev/null > ../../../dist/sha256sums.txt || true
-          cp -v ../../../../vs010-config-resolved.txt ../../../dist/ 2>/dev/null || true
-          cd ../../../dist
+          cp -v openwrt-qualcommax-ipq50xx-unicom_vs010-* "$dist/"
+          # per-device hashes, filtered to our board
+          grep -E 'unicom_vs010' sha256sums > "$dist/sha256sums.txt" || true
+          cp -v "$top/vs010-config-resolved.txt" "$dist/" 2>/dev/null || true
+          cd "$dist"
           # must at least have the squashfs sysupgrade image
           ls openwrt-qualcommax-ipq50xx-unicom_vs010-squashfs-sysupgrade.bin >/dev/null || {
             echo "::error::sysupgrade image missing"
