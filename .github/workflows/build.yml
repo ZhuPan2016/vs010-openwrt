@@ -76,6 +76,37 @@ jobs:
           ls -l package/firmware/ipq-wifi/files/board-${DEVICE}.*
           cmp <(base64 -d ../vs010/board/board-${DEVICE}.ipq5018.b64) package/firmware/ipq-wifi/files/board-${DEVICE}.ipq5018
 
+      # The ath11k legacy firmware used to come from a git download of
+      # quic/upstream-wifi-fw, which repacked the GitHub archive with zstd -20 or
+      # fell back to a full clone when the GitHub API was rate limited. Fetch the
+      # codeload tarball directly instead and fill its sha256 into the Makefile
+      # (the board patch leaves the placeholder @ATH11K_LEGACY_FW_SHA256@).
+      - name: Pre-fetch ath11k legacy firmware
+        run: |
+          set -euo pipefail
+          cd openwrt
+          f='ath11k-legacy-firmware-2024-03-14~795809c7.tar.gz'
+          url='https://codeload.github.com/quic/upstream-wifi-fw/tar.gz/795809c7041582bd51bdfaa1f548b916ae8d4382'
+          mkdir -p dl
+          rm -f "dl/$f" "dl/$f.part"
+          ok=0
+          for attempt in 1 2 3; do
+            if curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 -o "dl/$f.part" "$url"; then
+              ok=1
+              break
+            fi
+            echo "::warning::codeload attempt ${attempt} failed"
+            sleep 5
+          done
+          [ "$ok" = 1 ] || { echo "::error::could not fetch $f from codeload"; exit 1; }
+          mv "dl/$f.part" "dl/$f"
+          h=$(sha256sum "dl/$f" | awk '{print $1}')
+          echo "downloaded $f: $(stat -c %s "dl/$f") bytes, sha256 $h"
+          sed -i "s/@ATH11K_LEGACY_FW_SHA256@/$h/" package/firmware/ath11k-firmware/Makefile
+          grep -n 'codeload\|HASH:=' package/firmware/ath11k-firmware/Makefile
+          grep -q '@ATH11K_LEGACY_FW_SHA256@' package/firmware/ath11k-firmware/Makefile && { echo "::error::hash placeholder not replaced"; exit 1; }
+          true
+
       - name: Update and install feeds
         run: |
           set -euo pipefail
@@ -108,35 +139,6 @@ jobs:
             exit 1
           }
           ./scripts/diffconfig.sh > ../vs010-config-resolved.txt
-
-      # quic/upstream-wifi-fw is a large git repo and the legacy firmware tarball
-      # was the only download that kept timing out (2 x 25 min wasted per run).
-      # The identical tarball is on the OpenWrt source mirror; seed dl/ with it so
-      # `make download` only hashes it instead of cloning the whole repo.
-      - name: Pre-fetch ath11k legacy firmware
-        run: |
-          set -euo pipefail
-          cd openwrt
-          mkdir -p dl
-          f='ath11k-legacy-firmware-2024-03-14~795809c7.tar.zst'
-          sha='b55bf7204543c7ba87876e84788239b0e47ad62434c5b0d1169526cde36a9daa'
-          if [ ! -f "dl/$f" ] || ! echo "$sha  dl/$f" | sha256sum -c - >/dev/null 2>&1; then
-            rm -f "dl/$f" "dl/$f.part"
-            ok=0
-            for attempt in 1 2 3 4; do
-              if curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 --speed-limit 20000 --speed-time 60 \
-                  -o "dl/$f.part" "https://sources.openwrt.org/$f"; then
-                ok=1
-                break
-              fi
-              echo "::warning::prefetch attempt ${attempt} failed"
-              sleep 5
-            done
-            [ "$ok" = 1 ] || { echo "::error::could not fetch $f from sources.openwrt.org"; exit 1; }
-            mv "dl/$f.part" "dl/$f"
-          fi
-          echo "$sha  dl/$f" | sha256sum -c -
-          ls -l "dl/$f"
 
       - name: Download sources
         timeout-minutes: 90

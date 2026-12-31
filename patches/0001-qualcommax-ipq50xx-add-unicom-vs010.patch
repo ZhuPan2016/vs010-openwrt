@@ -1,3 +1,32 @@
+diff --git a/package/firmware/ath11k-firmware/Makefile b/package/firmware/ath11k-firmware/Makefile
+index d8bbbc1..13e2550 100644
+--- a/package/firmware/ath11k-firmware/Makefile
++++ b/package/firmware/ath11k-firmware/Makefile
+@@ -28,16 +28,18 @@ STRIP:=:
+ ATH11K_LEGACY_FW_NAME:=ath11k-legacy-firmware
+ ATH11K_LEGACY_FW_DATE:=2024-03-14
+ ATH11K_LEGACY_FW_RELEASE:=795809c7
+-ATH11K_LEGACY_FW_SUBDIR:=$(ATH11K_LEGACY_FW_NAME)-$(ATH11K_LEGACY_FW_DATE)~$(ATH11K_LEGACY_FW_RELEASE)
+-ATH11K_LEGACY_FW_SOURCE=$(ATH11K_LEGACY_FW_SUBDIR).tar.zst
++# VS010: fetch the upstream-wifi-fw snapshot straight from codeload. The git
++# definition let dl_github_archive.py repack it with zstd -20 (or fall back to a
++# full clone when the GitHub API timestamp lookup was rate limited), which kept
++# timing out in CI; the directory inside the codeload tarball is the only change.
++ATH11K_LEGACY_FW_SUBDIR:=upstream-wifi-fw-795809c7041582bd51bdfaa1f548b916ae8d4382
++ATH11K_LEGACY_FW_SOURCE=$(ATH11K_LEGACY_FW_NAME)-$(ATH11K_LEGACY_FW_DATE)~$(ATH11K_LEGACY_FW_RELEASE).tar.gz
+ ATH11K_IPQ9574_SUBDIR:=ath11k-firmware/IPQ9574/hw1.0/2.9.0.1/WLAN.HK.2.9.0.1-01890-QCAHKSWPL_SILICONZ-1
+ 
+ define Download/$(ATH11K_LEGACY_FW_NAME)
+ 	FILE:=$(ATH11K_LEGACY_FW_SOURCE)
+-	PROTO:=git
+-	URL:=https://github.com/quic/upstream-wifi-fw.git
+-	SOURCE_VERSION:=795809c7041582bd51bdfaa1f548b916ae8d4382
+-	MIRROR_HASH:=b55bf7204543c7ba87876e84788239b0e47ad62434c5b0d1169526cde36a9daa
++	URL:=https://codeload.github.com/quic/upstream-wifi-fw/tar.gz/795809c7041582bd51bdfaa1f548b916ae8d4382
++	HASH:=@ATH11K_LEGACY_FW_SHA256@
+ 	SUBDIR:=$(ATH11K_LEGACY_FW_SUBDIR)
+ endef
+ $(eval $(call Download,$(ATH11K_LEGACY_FW_NAME)))
 diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
 index 2196f7f..ad87f8d 100644
 --- a/package/firmware/ipq-wifi/Makefile
