@@ -90,7 +90,7 @@ jobs:
           cat .github/ci/ipq50xx/common.config ../vs010/config/vs010.config > .config
           cp .config ../vs010-config-requested.txt
           make defconfig
-          grep -E 'DEVICE_unicom_vs010|NSS_MEM_PROFILE_LOW|NSS_FIRMWARE_VERSION_12_2|PACKAGE_luci=|i18n-base-zh-cn|i18n-firewall-zh-cn|INITRAMFS' .config || true
+          grep -E 'DEVICE_unicom_vs010|NSS_MEM_PROFILE_LOW|NSS_FIRMWARE_VERSION_12_2|PACKAGE_luci=|LUCI_LANG_zh|i18n-.*-zh-cn|INITRAMFS' .config || true
           # every symbol we asked for must survive defconfig; list the dropped ones
           dropped=0
           while IFS= read -r req; do
