@@ -124,15 +124,25 @@ class Vs010Telnet:
             res.pop()
         return "\n".join(res)
 
-    def push(self, remote, content, mode="755"):
-        """Write a local text file to the router (base64 chunks, echo-safe)."""
+    def push(self, remote, content, mode="755", tmp="/tmp/p.b64"):
+        """Write a local text file to the router (base64 chunks, echo-safe).
+
+        Every command stays well under the 80-column pty wrap so nothing is
+        split between echoed lines. One temp file is reused for all pushes.
+        """
         import base64
         b64 = base64.b64encode(content.encode()).decode()
-        self.cmd("rm -f %s.b64" % remote, timeout=8)
-        for i in range(0, len(b64), 48):
-            self.cmd("echo %s >> %s.b64" % (b64[i:i + 48], remote), timeout=8)
-        self.cmd("base64 -d %s.b64 > %s; chmod %s %s" % (remote, remote, mode, remote), timeout=8)
-        self.cmd("rm -f %s.b64" % remote, timeout=8)
+        self.cmd("rm -f %s" % tmp, timeout=8)
+        for i in range(0, len(b64), 40):
+            self.cmd("echo %s>>%s" % (b64[i:i + 40], tmp), timeout=8)
+        self.cmd("base64 -d %s>%s" % (tmp, remote), timeout=8)
+        self.cmd("chmod %s %s" % (mode, remote), timeout=8)
+        self.cmd("rm -f %s" % tmp, timeout=8)
+
+    def run(self, script, name="/tmp/r.sh", timeout=120):
+        """Push a shell script and run it (short command line on the wire)."""
+        self.push(name, script)
+        return self.cmd("sh %s" % name, timeout=timeout)
 
     def run_script(self, script, timeout=120):
         self.push("/tmp/s.sh", script)
