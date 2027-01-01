@@ -454,10 +454,10 @@ index 0000000..61879dc
 +	assigned-clock-rates = <UNIPHY_REFCLK_25MHZ>;
 +};
 diff --git a/target/linux/qualcommax/image/ipq50xx.mk b/target/linux/qualcommax/image/ipq50xx.mk
-index e435e2c..1fc8fd2 100644
+index e435e2c..b03b67f 100644
 --- a/target/linux/qualcommax/image/ipq50xx.mk
 +++ b/target/linux/qualcommax/image/ipq50xx.mk
-@@ -296,6 +296,32 @@ define Device/ruijie_rg-ma3063
+@@ -296,6 +296,29 @@ define Device/ruijie_rg-ma3063
  endef
  TARGET_DEVICES += ruijie_rg-ma3063
  
@@ -474,10 +474,7 @@ index e435e2c..1fc8fd2 100644
 +	NAND_SIZE := 128m
 +	DEVICE_PACKAGES := \
 +		ath11k-firmware-ipq5018-qcn6122 \
-+		ipq-wifi-unicom_vs010 \
-+		luci \
-+		luci-i18n-base-zh-cn \
-+		luci-i18n-firewall-zh-cn
++		ipq-wifi-unicom_vs010
 +ifneq ($(CONFIG_TARGET_ROOTFS_INITRAMFS),)
 +ifeq ($(IB),)
 +	ARTIFACTS := initramfs-factory.ubi
@@ -551,10 +548,10 @@ index 5d32ecb..43c096a 100644
  		caldata_extract "0:art" 0x26800 0x20000
 diff --git a/target/linux/qualcommax/ipq50xx/base-files/etc/uci-defaults/99-vs010-wifi b/target/linux/qualcommax/ipq50xx/base-files/etc/uci-defaults/99-vs010-wifi
 new file mode 100644
-index 0000000..9386130
+index 0000000..35d5465
 --- /dev/null
 +++ b/target/linux/qualcommax/ipq50xx/base-files/etc/uci-defaults/99-vs010-wifi
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,48 @@
 +#!/bin/sh
 +# Unicom VS010 first-boot defaults: enable both radios with a known
 +# SSID/key so Wi-Fi works right after flashing (change them in LuCI).
@@ -580,17 +577,9 @@ index 0000000..9386130
 +		uci set wireless.$radio.disabled='0'
 +		uci set wireless.$radio.country='CN'
 +	done
-+	uci commit wireless
-+	uci -q get wireless.default_radio0 >/dev/null && {
-+		uci set wireless.default_radio0.ssid='VS010'
-+		uci set wireless.default_radio0.encryption='psk2'
-+		uci set wireless.default_radio0.key='vs010openwrt'
-+	}
-+	uci -q get wireless.default_radio1 >/dev/null && {
-+		uci set wireless.default_radio1.ssid='VS010-5G'
-+		uci set wireless.default_radio1.encryption='psk2'
-+		uci set wireless.default_radio1.key='vs010openwrt'
-+	}
++	# SSID/key defaults come from board.json (02_network ucidef_set_wireless),
++	# so they are only generated on a fresh install: do NOT overwrite them here
++	# or a sysupgrade that keeps /etc/config would reset a customised SSID.
 +	uci commit wireless
 +}
 +
