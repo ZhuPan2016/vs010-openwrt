@@ -551,10 +551,10 @@ index 5d32ecb..43c096a 100644
  		caldata_extract "0:art" 0x26800 0x20000
 diff --git a/target/linux/qualcommax/ipq50xx/base-files/etc/uci-defaults/99-vs010-wifi b/target/linux/qualcommax/ipq50xx/base-files/etc/uci-defaults/99-vs010-wifi
 new file mode 100644
-index 0000000..8790b87
+index 0000000..9386130
 --- /dev/null
 +++ b/target/linux/qualcommax/ipq50xx/base-files/etc/uci-defaults/99-vs010-wifi
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,56 @@
 +#!/bin/sh
 +# Unicom VS010 first-boot defaults: enable both radios with a known
 +# SSID/key so Wi-Fi works right after flashing (change them in LuCI).
@@ -593,6 +593,22 @@ index 0000000..8790b87
 +	}
 +	uci commit wireless
 +}
++
++# Concord / extra data storage: the stock "plugins" partition (mtd17, 35.7 MiB)
++# is unused by OpenWrt and gets a UBI volume "opt" (created once by hand).
++# Mount it from rc.local on every boot; harmless when mtd17 or the volume is
++# absent. Never touched by sysupgrade, which rewrites the rootfs partition.
++if [ -c /dev/mtd17 ]; then
++	mkdir -p /opt
++	cat > /etc/rc.local <<'RC_EOF'
++#!/bin/sh
++# UBI volume "opt" on mtd17 (stock plugins partition) mounted at /opt
++mkdir -p /opt
++ubiattach -m 17 -d 1 2>/dev/null || true
++grep -q ' /opt ' /proc/mounts || mount -t ubifs /dev/ubi1_0 /opt 2>/dev/null || true
++exit 0
++RC_EOF
++fi
 +
 +exit 0
 diff --git a/target/linux/qualcommax/ipq50xx/base-files/lib/upgrade/platform.sh b/target/linux/qualcommax/ipq50xx/base-files/lib/upgrade/platform.sh
