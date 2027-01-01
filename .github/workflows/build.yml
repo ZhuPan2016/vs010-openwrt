@@ -118,7 +118,31 @@ jobs:
         run: |
           set -euo pipefail
           cd openwrt
-          cat .github/ci/ipq50xx/common.config ../vs010/config/vs010.config > .config
+          # Merge the upstream common config with the board config. A symbol
+          # named in vs010.config replaces the same symbol in common.config:
+          # a 'CONFIG_X=...' line overrides its value and a '# CONFIG_X is not
+          # set' line removes a 'CONFIG_X=y/m' line from common.config before
+          # concatenating, so the requested-symbol check below stays truthful.
+          python3 - <<'PY'
+          import re
+
+          def read(p):
+              with open(p) as f:
+                  return [l.rstrip("\n") for l in f]
+
+          sym = re.compile(r"^(?:# )?(CONFIG_[A-Za-z0-9_-]+)(?:=| is not set)")
+
+          def name(line):
+              m = sym.match(line)
+              return m.group(1) if m else None
+
+          common = read(".github/ci/ipq50xx/common.config")
+          over = read("../vs010/config/vs010.config")
+          overridden = {name(l) for l in over} - {None}
+          merged = [l for l in common if name(l) not in overridden] + over
+          with open(".config", "w") as f:
+              f.write("\n".join(merged) + "\n")
+          PY
           cp .config ../vs010-config-requested.txt
           make defconfig
           grep -E 'DEVICE_unicom_vs010|NSS_MEM_PROFILE_LOW|NSS_FIRMWARE_VERSION_12_2|PACKAGE_luci=|LUCI_LANG_zh|i18n-.*-zh-cn|INITRAMFS' .config || true
