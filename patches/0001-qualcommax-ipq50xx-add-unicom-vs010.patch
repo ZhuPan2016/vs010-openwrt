@@ -65,6 +65,24 @@ index 2196f7f..ad87f8d 100644
  $(eval $(call generate-ipq-wifi-package,tplink_archer-c60-v2,TP-Link Archer C60 V2))
  $(eval $(call generate-ipq-wifi-package,tplink_archer-c60-v3,TP-Link Archer C60 V3))
  $(eval $(call generate-ipq-wifi-package,tplink_deco-m5,TP-Link Deco M5))
+diff --git a/package/nss/nss-tools/files/nss-dwmac-up b/package/nss/nss-tools/files/nss-dwmac-up
+index a25f008..72e8225 100644
+--- a/package/nss/nss-tools/files/nss-dwmac-up
++++ b/package/nss/nss-tools/files/nss-dwmac-up
+@@ -295,6 +295,13 @@ if [ "$TOPOLOGY" = "dsa" ]; then
+   modprobe qca-dsa-nss 2>/dev/null || echo "WARN: qca-dsa-nss did not load - DSA ports stay without NSS interface numbers"
+ fi
+ 
++# NSS generic-netlink families back nssinfo and the LuCI NSS status page, and
++# nothing else loads this module (the package is only a dependency). Families
++# for NSS features this image is not built with (CAPWAP, C2C, L2TP, MAP-T,
++# ...) stay unattached: nssinfo prints one 'init failed' line for each of them
++# and goes on to show the rest of the stats.
++modprobe qca-nss-netlink 2>/dev/null || true
++
+ # Everything below is best-effort: a failure must not leave the firmware
+ # armed without the rest of the plane being reported.
+ set +e
 diff --git a/target/linux/qualcommax/dts/ipq5018-vs010.dts b/target/linux/qualcommax/dts/ipq5018-vs010.dts
 new file mode 100644
 index 0000000..61879dc
